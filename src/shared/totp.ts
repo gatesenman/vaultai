@@ -126,8 +126,12 @@ export function parseTotpInput(raw: string): ParsedOtpAuth {
       algo: parseAlgo(url.searchParams.get('algorithm')),
     };
   }
-  // Bare secret — validate Base32
-  const secret = s.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  // Bare secret — validate Base32. Authenticator apps show secrets grouped with spaces/dashes and
+  // optional '=' padding; any other character (0 1 8 9, punctuation) means a typo, so reject it
+  // instead of silently dropping it and producing codes that never match.
+  const upper = s.toUpperCase();
+  if (/[^A-Z2-7\-_=]/.test(upper)) throw new Error('Invalid Base32 TOTP secret');
+  const secret = upper.replace(/[^A-Z2-7]/g, '');
   decodeBase32(secret); // throws if bad
   return { secret, digits: 6, period: 30, algo: 'SHA1' };
 }
