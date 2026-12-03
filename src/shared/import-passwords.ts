@@ -143,6 +143,24 @@ export function parseCsvLine(line: string, delimiter: string): string[] {
   return out;
 }
 
+/** Split normalized (\n-only) CSV text into records; newlines inside quoted fields stay in the record. */
+export function splitCsvRecords(raw: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (ch === '"') {
+      if (inQ && raw[i + 1] === '"') { cur += '""'; i++; continue; }
+      inQ = !inQ;
+      cur += ch;
+    } else if (ch === '\n' && !inQ) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  if (cur !== '') out.push(cur);
+  return out;
+}
+
 export function detectCsvDelimiter(text: string): ';' | ',' | '\t' {
   const first = text.replace(/^\uFEFF/, '').split(/\r?\n/).find((l) => l.trim()) || '';
   const counts = { ';': 0, ',': 0, '\t': 0 };
@@ -260,7 +278,7 @@ export function formatLabel(format: ImportFormat): string {
 export function parseCsvImport(text: string, filename?: string): ParsedImport {
   const warnings: string[] = [];
   const raw = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const lines = raw.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''));
+  const lines = splitCsvRecords(raw);
   if (!lines.length) return { format: 'unknown', rows: [], warnings: ['Empty file'] };
 
   const delimiter = detectCsvDelimiter(raw);

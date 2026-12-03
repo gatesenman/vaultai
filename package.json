@@ -19,6 +19,7 @@
     "pack:installer": "node scripts/make-windows-installer.mjs",
     "pack:src": "node scripts/make-src-zip.mjs",
     "postinstall": "node scripts/copy-assets.mjs || true",
+    "test:node": "node --import ./tests/node/register.mjs --test tests/node/*.node-test.mjs",
     "test:e2e": "npm run build && node e2e/run-e2e.mjs",
     "test:unit": "npm run build && node e2e/unit-generator.mjs && node e2e/unit-migrate.mjs && node e2e/unit-autofill.mjs && node e2e/unit-mini-picker.mjs && node e2e/unit-import.mjs && node e2e/unit-db-storage.mjs && node e2e/unit-totp.mjs"
   },
