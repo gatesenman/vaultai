@@ -287,20 +287,6 @@ export function parseCsvImport(text: string, filename?: string): ParsedImport {
   const headers = hasHeader ? firstCells.map(normKey) : PD_DEFAULT_COLS.map(normKey);
   const dataLines = hasHeader ? lines.slice(1) : lines;
 
-  const rows: ImportRow[] = [];
-  for (const line of dataLines) {
-    if (!line.trim()) continue;
-    const cells = parseCsvLine(line, delimiter);
-    const map: Record<string, string> = {};
-    for (let i = 0; i < headers.length; i++) map[headers[i]] = cells[i] ?? '';
-    // Bitwarden: skip non-login types when present
-    if (map['type'] && !/^login$/i.test(map['type']) && map['type'] !== '1') {
-      continue;
-    }
-    const row = rowFromMap(map);
-    if (row) rows.push(row);
-  }
-
   let format: ImportFormat = 'generic-csv';
   if (hasHeader) format = detectCsvFormat(headers, filename);
   else if (delimiter === ';') {
@@ -308,6 +294,24 @@ export function parseCsvImport(text: string, filename?: string): ParsedImport {
     warnings.push('No header row — assumed Password Depot default column order');
   }
 
+  const rows: ImportRow[] = [];
+  let skippedNonLogin = 0;
+  for (const line of dataLines) {
+    if (!line.trim()) continue;
+    const cells = parseCsvLine(line, delimiter);
+    const map: Record<string, string> = {};
+    for (let i = 0; i < headers.length; i++) map[headers[i]] = cells[i] ?? '';
+    // Bitwarden only: skip non-login item types (cards, identities, secure notes).
+    // Other dialects may have their own "type" column that must not drop rows.
+    if (format === 'bitwarden-csv' && map['type'] && !/^login$/i.test(map['type']) && map['type'] !== '1') {
+      skippedNonLogin++;
+      continue;
+    }
+    const row = rowFromMap(map);
+    if (row) rows.push(row);
+  }
+
+  if (skippedNonLogin) warnings.push(`Skipped ${skippedNonLogin} non-login item(s)`);
   if (!rows.length) warnings.push('No password rows found');
   return { format, delimiter, rows, warnings };
 }
