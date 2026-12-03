@@ -18,3 +18,23 @@ test('含非法字符（0 1 8 9 或标点）的密钥被拒绝，而不是静默
 test('空输入仍报 required', () => {
   assert.throws(() => parseTotpInput('  '), /required/);
 });
+
+test('otpauth URI：标签/issuer 中的空格被保留', () => {
+  const p = parseTotpInput(`otpauth://totp/Acme%20Co:bob%20smith?secret=${RFC}&issuer=Acme%20Co`);
+  assert.equal(p.issuer, 'Acme Co');
+  assert.equal(p.account, 'bob smith');
+  assert.equal(p.secret, RFC);
+});
+test('otpauth URI：未编码空格也不会吞掉标签中的空格', () => {
+  const p = parseTotpInput(`otpauth://totp/Acme Co:bob?secret=${RFC}`);
+  assert.equal(p.issuer, 'Acme Co');
+});
+test('otpauth URI：标签含非法 %-转义时不抛 URIError', () => {
+  const p = parseTotpInput(`otpauth://totp/bad%ZZlabel?secret=${RFC}`);
+  assert.equal(p.secret, RFC);
+  assert.match(p.label, /bad%ZZlabel/);
+});
+test('otpauth URI：secret 参数内的空格仍被去掉；hotp 被拒', () => {
+  assert.equal(parseTotpInput(`otpauth://totp/x?secret=${RFC.slice(0, 8)}%20${RFC.slice(8)}`).secret, RFC);
+  assert.throws(() => parseTotpInput(`otpauth://hotp/x?secret=${RFC}`), /Only otpauth:\/\/totp/);
+});
