@@ -143,6 +143,24 @@ export function parseCsvLine(line: string, delimiter: string): string[] {
   return out;
 }
 
+/** Split normalized (\n-only) CSV text into records; newlines inside quoted fields stay in the record. */
+export function splitCsvRecords(raw: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (ch === '"') {
+      if (inQ && raw[i + 1] === '"') { cur += '""'; i++; continue; }
+      inQ = !inQ;
+      cur += ch;
+    } else if (ch === '\n' && !inQ) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  if (cur !== '') out.push(cur);
+  return out;
+}
+
 export function detectCsvDelimiter(text: string): ';' | ',' | '\t' {
   const first = text.replace(/^\uFEFF/, '').split(/\r?\n/).find((l) => l.trim()) || '';
   const counts = { ';': 0, ',': 0, '\t': 0 };
@@ -260,7 +278,7 @@ export function formatLabel(format: ImportFormat): string {
 export function parseCsvImport(text: string, filename?: string): ParsedImport {
   const warnings: string[] = [];
   const raw = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const lines = raw.split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''));
+  const lines = splitCsvRecords(raw);
   if (!lines.length) return { format: 'unknown', rows: [], warnings: ['Empty file'] };
 
   const delimiter = detectCsvDelimiter(raw);
@@ -269,20 +287,6 @@ export function parseCsvImport(text: string, filename?: string): ParsedImport {
   const headers = hasHeader ? firstCells.map(normKey) : PD_DEFAULT_COLS.map(normKey);
   const dataLines = hasHeader ? lines.slice(1) : lines;
 
-  const rows: ImportRow[] = [];
-  for (const line of dataLines) {
-    if (!line.trim()) continue;
-    const cells = parseCsvLine(line, delimiter);
-    const map: Record<string, string> = {};
-    for (let i = 0; i < headers.length; i++) map[headers[i]] = cells[i] ?? '';
-    // Bitwarden: skip non-login types when present
-    if (map['type'] && !/^login$/i.test(map['type']) && map['type'] !== '1') {
-      continue;
-    }
-    const row = rowFromMap(map);
-    if (row) rows.push(row);
-  }
-
   let format: ImportFormat = 'generic-csv';
   if (hasHeader) format = detectCsvFormat(headers, filename);
   else if (delimiter === ';') {
@@ -290,6 +294,24 @@ export function parseCsvImport(text: string, filename?: string): ParsedImport {
     warnings.push('No header row — assumed Password Depot default column order');
   }
 
+  const rows: ImportRow[] = [];
+  let skippedNonLogin = 0;
+  for (const line of dataLines) {
+    if (!line.trim()) continue;
+    const cells = parseCsvLine(line, delimiter);
+    const map: Record<string, string> = {};
+    for (let i = 0; i < headers.length; i++) map[headers[i]] = cells[i] ?? '';
+    // Bitwarden only: skip non-login item types (cards, identities, secure notes).
+    // Other dialects may have their own "type" column that must not drop rows.
+    if (format === 'bitwarden-csv' && map['type'] && !/^login$/i.test(map['type']) && map['type'] !== '1') {
+      skippedNonLogin++;
+      continue;
+    }
+    const row = rowFromMap(map);
+    if (row) rows.push(row);
+  }
+
+  if (skippedNonLogin) warnings.push(`Skipped ${skippedNonLogin} non-login item(s)`);
   if (!rows.length) warnings.push('No password rows found');
   return { format, delimiter, rows, warnings };
 }

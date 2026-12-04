@@ -91,7 +91,9 @@ function parseAlgo(a?: string | null): TotpAlgo {
 
 /** Parse otpauth://totp/... URI or return a bare secret as ParsedOtpAuth. */
 export function parseTotpInput(raw: string): ParsedOtpAuth {
-  const s = normalizeTotpSecretInput(raw);
+  const trimmed = String(raw || '').trim();
+  // Only bare secrets have their whitespace stripped; an otpauth URI keeps spaces in issuer/account labels.
+  const s = isOtpAuthUri(trimmed) ? trimmed : normalizeTotpSecretInput(raw);
   if (!s) throw new Error('TOTP secret required');
   if (isOtpAuthUri(s)) {
     let url: URL;
@@ -106,7 +108,8 @@ export function parseTotpInput(raw: string): ParsedOtpAuth {
     const secret = url.searchParams.get('secret') || '';
     if (!secret) throw new Error('otpauth URI missing secret');
     // label is path without leading /
-    const label = decodeURIComponent((url.pathname || '').replace(/^\//, ''));
+    let label = (url.pathname || '').replace(/^\//, '');
+    try { label = decodeURIComponent(label); } catch { /* malformed %-escape: keep the raw label */ }
     let issuer = url.searchParams.get('issuer') || undefined;
     let account = label;
     if (label.includes(':')) {
@@ -126,8 +129,12 @@ export function parseTotpInput(raw: string): ParsedOtpAuth {
       algo: parseAlgo(url.searchParams.get('algorithm')),
     };
   }
-  // Bare secret — validate Base32
-  const secret = s.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  // Bare secret — validate Base32. Authenticator apps show secrets grouped with spaces/dashes and
+  // optional '=' padding; any other character (0 1 8 9, punctuation) means a typo, so reject it
+  // instead of silently dropping it and producing codes that never match.
+  const upper = s.toUpperCase();
+  if (/[^A-Z2-7\-_=]/.test(upper)) throw new Error('Invalid Base32 TOTP secret');
+  const secret = upper.replace(/[^A-Z2-7]/g, '');
   decodeBase32(secret); // throws if bad
   return { secret, digits: 6, period: 30, algo: 'SHA1' };
 }

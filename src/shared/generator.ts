@@ -106,6 +106,9 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 const clampInt = (v: unknown, lo: number, hi: number, def: number) => {
+  // null / '' / booleans coerce to 0 or 1 via Number(); treat them as "not provided" so an empty
+  // form field or JSON null yields the default length instead of the 8-character minimum.
+  if (v == null || typeof v === 'boolean' || (typeof v === 'string' && v.trim() === '')) return def;
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
 };
