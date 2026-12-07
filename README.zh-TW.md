@@ -12,9 +12,9 @@ VaultAI 把憑據保存在本地主密碼保險庫中，並可按令牌把有限
 
 *密碼列表*
 
-![自動填充設置](docs/screenshots/02-settings-autofill.png)
+![自動填充設定](docs/screenshots/02-settings-autofill.png)
 
-*自動填充設置*
+*自動填充設定*
 
 ![快速新建](docs/screenshots/03-quick-create.png)
 
