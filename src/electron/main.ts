@@ -1,3 +1,4 @@
+import { createRequire } from 'module';
 import { app, BrowserWindow, shell, Tray, Menu, nativeImage, dialog } from 'electron';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -242,3 +243,24 @@ if (!gotLock) {
     if (process.platform !== 'darwin' && !tray) app.quit();
   });
 }
+
+/* gatesenman: version-check + online-update + copyright */
+try {
+  const __gsuRequire = createRequire(import.meta.url);
+  const __gsu = __gsuRequire("./gatesenmanUpdateBridge.cjs");
+  const __electron = __gsuRequire('electron');
+  const __pkg = __gsuRequire("../../package.json");
+  __gsu.registerGatesenmanUpdates({
+    app: __electron.app,
+    Menu: __electron.Menu,
+    dialog: __electron.dialog,
+    shell: __electron.shell,
+    ipcMain: __electron.ipcMain,
+    owner: 'gatesenman',
+    repo: "vaultai",
+    productName: __pkg.productName || __pkg.name || "vaultai",
+  });
+} catch (e) {
+  console.warn('[gatesenman-update] bridge failed', e);
+}
+
